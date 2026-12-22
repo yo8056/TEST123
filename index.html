@@ -93,6 +93,25 @@
   .tag { font-size: 13px; padding: 4px 10px; border-radius: 999px; background: rgba(255, 255, 255, .16); }
   #result-card .actions { display: grid; gap: 8px; }
 
+  /* 開場海報：預留關閉鍵及進入按鈕的空間，完整顯示圖片。 */
+  #welcome-poster {
+    margin: auto; padding: 0; border: 0; background: transparent;
+    max-width: calc(100% - 32px); max-height: 100%; overflow: visible;
+  }
+  #welcome-poster::backdrop {
+    background: rgba(5, 8, 20, .82); backdrop-filter: blur(10px);
+  }
+  #welcome-poster img {
+    display: block; margin: auto; max-width: min(100%, 1080px);
+    max-height: calc(100vh - 160px); max-height: calc(100dvh - 160px);
+    border-radius: 16px; box-shadow: 0 12px 44px rgba(0, 0, 0, .4);
+  }
+  #poster-close {
+    width: 44px; height: 44px; margin: 0 0 12px auto; padding: 0; border-radius: 50%; font-size: 28px;
+  }
+  #poster-enter { width: max-content; margin: 16px auto 0; padding: 12px 28px; border-radius: 999px; }
+  #welcome-poster button:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+
   @media (max-width: 760px) {
     body { --booking-width: 120px; --action-bottom: calc(14px + env(safe-area-inset-bottom)); }
     header { font-size: 16px; padding: 10px 14px; }
@@ -115,6 +134,15 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 </head>
 <body>
+  <dialog id="welcome-poster" aria-label="開場海報">
+    <form method="dialog">
+      <button id="poster-close" class="ghost" aria-label="關閉海報">×</button>
+      <img src="https://i.postimg.cc/j2YmMLV1/Chat-GPT-Image-2026nian8yue9ri-xia-wu06-20-57.png"
+           alt="首頁海報" referrerpolicy="no-referrer" fetchpriority="high">
+      <button id="poster-enter" class="primary" autofocus>進入午餐轉盤 →</button>
+    </form>
+  </dialog>
+
   <!-- 3D 畫布容器 -->
   <div id="canvas-container"></div>
 
@@ -502,6 +530,17 @@ try {
   box.classList.remove('hidden');
 }
 refreshFilter();
+
+// 圖片無法載入或使用者已開始操作時，直接保留轉盤畫面。
+const poster = $('welcome-poster');
+const posterImage = poster.querySelector('img');
+function showPoster() {
+  if (posterImage.naturalWidth && !spinning && !modalOpen && document.activeElement === document.body) {
+    poster.showModal();
+  }
+}
+if (posterImage.complete) showPoster();
+else posterImage.addEventListener('load', showPoster, { once: true });
 </script>
 </body>
 </html>
