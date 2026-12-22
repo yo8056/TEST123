@@ -59,6 +59,16 @@
   button:disabled { opacity: .4; cursor: not-allowed; }
   .primary { background: linear-gradient(135deg, #ffb547, #ff7a59); color: #2a1500; }
   .ghost { background: rgba(255, 255, 255, .14); color: #fff; }
+  #booking-btn {
+    position: fixed; z-index: 4;
+    right: calc(24px + env(safe-area-inset-right)); bottom: calc(24px + env(safe-area-inset-bottom));
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+    width: auto; padding: 14px 22px; border-radius: 999px;
+    color: #082d32; background: linear-gradient(135deg, #8af1dd, #4ed4c6);
+    box-shadow: 0 6px 20px rgba(0, 0, 0, .32);
+  }
+  #booking-btn:focus-visible { outline: 3px solid white; outline-offset: 3px; }
+  #result-modal:not(.hidden) + #booking-btn { display: none; }
   #no-webgl {
     position: absolute; z-index: 1; right: 6%; top: 45%; max-width: 420px;
     padding: 18px; border-radius: 14px; font-size: 15px; line-height: 1.6;
@@ -84,12 +94,18 @@
   #result-card .actions { display: grid; gap: 8px; }
 
   @media (max-width: 760px) {
+    body { --booking-width: 120px; --action-bottom: calc(14px + env(safe-area-inset-bottom)); }
     header { font-size: 16px; padding: 10px 14px; }
     header small { display: none; }
     #ui-container {
       top: auto; bottom: 0; left: 0; width: 100%; max-height: 46%;
-      border-radius: 18px 18px 0 0; padding: 14px 16px;
+      display: flex; flex-direction: column; gap: 12px;
+      border-radius: 18px 18px 0 0; padding: 0 16px var(--action-bottom);
+      border-width: 1px 0 0;
     }
+    .filters { overflow-y: auto; padding-top: 14px; }
+    #spin-btn { flex: none; width: calc(100% - var(--booking-width) - 12px); height: 48px; padding: 0 4px; }
+    #booking-btn { right: 16px; bottom: var(--action-bottom); width: var(--booking-width); height: 48px; padding: 0; }
     fieldset { margin-bottom: 10px; }
     .dist { display: grid; grid-template-columns: repeat(3, 1fr); }
     .dist small { display: none; }
@@ -106,24 +122,26 @@
 
   <!-- 篩選 UI 層 -->
   <aside id="ui-container" class="glass">
-    <fieldset>
-      <legend>距離選擇</legend>
-      <div class="dist">
-        <label class="opt"><input type="radio" name="dist" value="500"> 500m <small>園區內</small></label>
-        <label class="opt"><input type="radio" name="dist" value="1000"> 1km <small>展覽館／車站方向</small></label>
-        <label class="opt"><input type="radio" name="dist" value="2000" checked> 2km <small>昆陽／汐止交界</small></label>
-      </div>
-    </fieldset>
-    <fieldset>
-      <legend>環境條件</legend>
-      <label class="opt"><input type="checkbox" id="ac" checked> 必須有冷氣</label>
-    </fieldset>
-    <fieldset>
-      <legend>種類</legend>
-      <div class="grid2" id="cats"></div>
-    </fieldset>
-    <div id="count">符合條件：<b id="count-num">0</b> 間</div>
-    <div id="hint"></div>
+    <div class="filters">
+      <fieldset>
+        <legend>距離選擇</legend>
+        <div class="dist">
+          <label class="opt"><input type="radio" name="dist" value="500"> 500m <small>園區內</small></label>
+          <label class="opt"><input type="radio" name="dist" value="1000"> 1km <small>展覽館／車站方向</small></label>
+          <label class="opt"><input type="radio" name="dist" value="2000" checked> 2km <small>昆陽／汐止交界</small></label>
+        </div>
+      </fieldset>
+      <fieldset>
+        <legend>環境條件</legend>
+        <label class="opt"><input type="checkbox" id="ac" checked> 必須有冷氣</label>
+      </fieldset>
+      <fieldset>
+        <legend>種類</legend>
+        <div class="grid2" id="cats"></div>
+      </fieldset>
+      <div id="count">符合條件：<b id="count-num">0</b> 間</div>
+      <div id="hint"></div>
+    </div>
     <button id="spin-btn" class="primary">🎯 開始決策！</button>
   </aside>
 
@@ -143,6 +161,16 @@
       </div>
     </div>
   </div>
+
+  <a id="booking-btn" class="btn" href="https://calendar.app.google/ddn5HXDqr6yYzGQP9"
+     target="_blank" rel="noopener noreferrer" aria-label="立即預約（以新分頁開啟 Google 日曆）">
+    <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+         stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <rect x="3" y="5" width="18" height="16" rx="3"/>
+      <path d="M7 3v4m10-4v4M3 10h18M9 15l2 2 4-4"/>
+    </svg>
+    立即預約
+  </a>
 
 <script>
 // ============================================================
