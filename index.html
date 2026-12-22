@@ -1098,7 +1098,7 @@ document.addEventListener('keydown', e=>{
   if(e.key==='Escape' && $('nav').classList.contains('open')){navOpen(false);$('nav-trigger').focus()}
 });
 document.addEventListener('click',e=>{
-  if(!e.target.closest('#nav-trigger') && $('nav').classList.contains('open'))navOpen(false);
+  if(!e.composedPath().includes($('nav-trigger')) && $('nav').classList.contains('open'))navOpen(false);
   const link=e.target.closest('a[data-category]');
   if(link) renderMenu(Number(link.dataset.category));
 });
