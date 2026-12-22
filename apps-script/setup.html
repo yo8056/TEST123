@@ -1,0 +1,256 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<title>煎日子｜設定 Google 試算表收單</title>
+<style>
+  * {box-sizing:border-box}
+  body {margin:0;color:#38251c;background:#fcf7ee;font:16px/1.8 "PingFang TC","Microsoft JhengHei",sans-serif}
+  header {background:#382015;color:#fff8ed;padding:22px 0}
+  main,header div {width:min(760px,100% - 36px);margin:auto}
+  header div {display:flex;align-items:center;gap:15px}
+  header b {font:700 24px/1.25 "Songti TC",serif;letter-spacing:.11em}
+  header span {border-left:1px solid #ffd9b655;padding-left:16px;color:#f8ca9f;font-size:14px}
+  header a {color:#fff3e0;font-size:14px;margin-left:auto}
+  main {padding:40px 0 56px}
+  h1,h2,p,ol {margin:0}
+  h1,h2 {font-family:"Songti TC","Noto Serif CJK TC",serif;line-height:1.45}
+  h1 {font-size:clamp(26px,5vw,37px);letter-spacing:.03em}
+  h1+p {margin:10px 0 30px;color:#76594a}
+  section {background:#fffdfa;border:1px solid #ecdecd;border-radius:19px;padding:clamp(18px,4vw,32px);margin:18px 0}
+  h2 {display:flex;align-items:center;gap:12px;font-size:clamp(19px,4vw,24px);margin-bottom:16px}
+  h2 span {width:34px;height:34px;display:grid;place-items:center;flex:none;background:#f8e6d7;color:#9f380e;border-radius:50%;font:700 16px Arial}
+  ol {padding-left:1.55em}
+  li+li {margin-top:8px}
+  li::marker {font-weight:700;color:#a93f19}
+  a {color:#a53911;text-underline-offset:3px}
+  button,input,textarea {font:inherit;color:inherit}
+  button {border:0;cursor:pointer;border-radius:28px;padding:11px 22px;min-height:46px;font-size:15px;font-weight:600;background:#b74213;color:white}
+  button:hover {background:#8a2e0c}
+  button:disabled {opacity:.55;cursor:wait}
+  input,textarea {width:100%;border:1px solid #ceb9a8;border-radius:9px;background:#fff;padding:11px}
+  textarea {font:13px/1.55 monospace;resize:vertical}
+  label,summary {display:block;font-weight:600;margin:16px 0 8px}
+  summary {cursor:pointer;display:list-item;font-size:14px}
+  code {background:#faeee1;border-radius:4px;padding:2px 4px;color:#853512;font:600 15px monospace}
+  .actions {display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:18px}
+  .note,footer {font-size:14px;color:#785b4c;margin:12px 0 0}
+  .note:empty {display:none}
+  .minor {background:#f8e9da;color:#883409}
+  .minor:hover {background:#f5d7bc}
+  #result {overflow-wrap:anywhere}
+  #result:not(:empty) {margin-top:14px;padding:12px 16px;border-radius:9px;background:#fff0db;color:#84310d}
+  #result.ok {color:#225235;background:#e5f3e6}
+  #next {margin-top:16px;border-top:1px solid #eddfcf;padding-top:16px}
+  :focus-visible {outline:3px solid #ca5c22;outline-offset:4px}
+  @media(max-width:500px){main{padding:26px 0}header div{gap:9px}header span{padding-left:10px}header b{font-size:21px}button{width:100%}}
+</style>
+</head>
+<body>
+<header><div><b>煎日子</b><span>店家設定</span><a href="../">回官網</a></div></header>
+<main>
+  <h1>讓訂單寫入 Google 試算表</h1>
+  <p>請用電腦開啟現有的試算表，完成三步收單測試。共用權限請維持「受限制」。</p>
+  <section>
+    <h2><span>1</span> 在試算表新增「訂單」分頁</h2>
+    <ol>
+      <li>開啟要收單的 <a href="https://docs.google.com/spreadsheets/" target="_blank" rel="noopener noreferrer">Google 試算表</a>，從上方選單點 <strong>擴充功能 → Apps Script</strong>。</li>
+      <li>按下方「複製收單程式」。回到 Apps Script，清除空白專案的 <code>myFunction</code> 範例，貼上程式後按儲存。若已有其他程式，請先看下方注意事項。</li>
+      <li>在編輯器上方的函式選單選 <code>setupOrders</code>，按「執行」。確認程式和 Google 帳號後，依畫面指示授權。</li>
+      <li>回到試算表，看下方是否多了「訂單」分頁。第一欄應為「下單時間」，第 12 欄為「處理狀態」。</li>
+    </ol>
+    <div class="actions">
+      <button id="copy-script" disabled>複製收單程式</button>
+      <a href="https://github.com/yo8056/TEST123/blob/main/apps-script/Orders.gs" target="_blank" rel="noopener noreferrer">在 GitHub 檢視原始碼</a>
+    </div>
+    <p id="copy-status" class="note" role="status"></p>
+    <details id="code-details"><summary>查看程式或手動複製</summary>
+      <textarea id="source" readonly rows="9" spellcheck="false" aria-label="完整 Apps Script 程式"></textarea>
+    </details>
+    <p class="note">已有程式時請保留原檔，按「檔案」旁的 ＋ 新增指令碼。若原本就有 doGet、doPost 或同名函式，請先確認如何整合，避免衝突。「訂單」分頁的欄名若不相符，程式會停止，不會清空舊資料。</p>
+  </section>
+  <section>
+    <h2><span>2</span> 部署網頁應用程式</h2>
+    <ol>
+      <li>在 Apps Script 右上角點 <strong>部署 → 新增部署作業</strong>，按齒輪，再選「網頁應用程式」。</li>
+      <li>「執行身分」選 <strong>我</strong>，「誰可以存取」選 <strong>所有人</strong>。按「部署」並完成授權。</li>
+      <li>複製「網頁應用程式」下方以 <code>/exec</code> 結尾的網址。不要複製「部署作業 ID」或試算表網址。</li>
+    </ol>
+    <p class="note">公開收單網址後，任何人都能送單。這段程式不提供讀取歷史訂單的功能。若帳號沒有「所有人」選項，請詢問 Google Workspace 管理員。</p>
+  </section>
+  <section>
+    <h2><span>3</span> 試寫一筆訂單</h2>
+    <p>使用虛構姓名「串接測試」與全零電話，送出兩份招牌鮮肉鍋貼，合計 NT$ 160。只會在你的試算表留下標為「測試」的一列，不會收款。</p>
+    <form id="check-form" novalidate>
+      <label for="endpoint">你的網頁應用程式網址</label>
+      <input id="endpoint" type="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://script.google.com/macros/s/…/exec" required>
+      <div class="actions"><button id="test">檢查連線並送出測試單</button></div>
+    </form>
+    <p id="result" role="status" aria-live="polite"></p>
+    <div id="next" hidden>
+      <strong>最後一步，讓官網開始收單</strong>
+      <p>請先到「訂單」分頁核對上方編號，再按「複製串接資訊」貼回 Codex 對話。測試成功不會自動改動公開官網。</p>
+      <div class="actions">
+        <button id="handoff">複製串接資訊</button>
+        <button class="minor" id="download">下載已串接的首頁 HTML</button>
+      </div>
+      <p id="action-status" class="note" role="status"></p>
+    </div>
+    <p class="note">此頁只在按下測試時連到你填寫的 Apps Script，不會儲存網址。請勿輸入密碼、驗證碼或顧客資料。</p>
+  </section>
+  <footer>若已有舊版部署，可從「部署 → 管理部署作業」編輯原本的網頁應用程式，選擇「新版本」並部署。請勿刪除已在使用的分頁或欄位。</footer>
+</main>
+<script>
+'use strict';
+const el = id => document.getElementById(id);
+const endpoint = el('endpoint');
+const result = el('result');
+const servicePattern = /^https:\/\/script\.google\.com\/macros\/s\/[a-zA-Z0-9_-]+\/exec$/;
+const source = el('source');
+let active = null;
+const retryIds = new Map();
+
+async function loadScript(){
+  if (!source.value.trim()) {
+    const file = await fetch('./Orders.gs', {cache:'no-store'});
+    if (!file.ok) throw new Error();
+    source.value = await file.text();
+  }
+  if (!source.value.includes('function setupOrders()') || !source.value.includes('function doPost(e)')) {
+    source.value = '';
+    throw new Error();
+  }
+  el('copy-script').disabled = false;
+}
+loadScript().catch(()=>{
+  el('copy-status').textContent = '無法載入程式，請點「在 GitHub 檢視原始碼」，再按 Copy raw file。';
+});
+el('copy-script').onclick = async()=>{
+  try {
+    await navigator.clipboard.writeText(source.value);
+    el('copy-status').textContent = '已複製。請貼到 Apps Script 編輯器並儲存。';
+  } catch (_) {
+    el('code-details').open = true;
+    source.focus();
+    source.select();
+    el('copy-status').textContent = '已選取程式，請按 ⌘C 或 Ctrl+C 複製。';
+  }
+};
+
+function clearVerified(){
+  active = null;
+  el('next').hidden = true;
+  el('action-status').textContent = '';
+  result.textContent = '';
+  result.classList.remove('ok');
+}
+endpoint.oninput = clearVerified;
+async function request(url, data){
+  const controller = new AbortController();
+  const timeout = setTimeout(()=>controller.abort(), 25000);
+  try {
+    const options = {credentials:'omit',redirect:'follow',signal:controller.signal,cache:'no-store'};
+    if (data) {
+      options.method = 'POST';
+      options.headers = {'Content-Type':'text/plain;charset=UTF-8'};
+      options.body = JSON.stringify(data);
+    }
+    const response = await fetch(url, options);
+    if (!response.ok) throw new Error();
+    return await response.json();
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+el('check-form').onsubmit = async event=>{
+  event.preventDefault();
+  if (el('test').disabled) return;
+  clearVerified();
+  const url = endpoint.value.trim();
+  if (!servicePattern.test(url)){
+    result.textContent = '請貼上完整網址，開頭應為 https://script.google.com/macros/s/，結尾為 /exec。';
+    endpoint.focus();
+    return;
+  }
+  el('test').disabled = endpoint.readOnly = true;
+  let orderId = '';
+  try {
+    result.textContent = '正在確認試算表分頁與欄位…';
+    const status = await request(url);
+    if (status.service !== 'jianrizi-orders' || status.version !== 1) {
+      result.textContent = '無法辨識收單程式的版本。請確認網址正確，並將第一步的程式部署為新版本。未送出測試單。';
+      return;
+    }
+    if (status.ok !== true) {
+      result.textContent = '無法讀取「訂單」分頁或欄位。請回到 Apps Script 執行 setupOrders 並確認授權。未送出測試單。';
+      return;
+    }
+    // 同一個網址在此頁重試時沿用相同編號，避免回應遺失後寫入第二列。
+    if (!retryIds.has(url)) {
+      const bytes = crypto.getRandomValues(new Uint8Array(8));
+      retryIds.set(url, 'JZ-' + Array.from(bytes, n=>n.toString(16).padStart(2,'0')).join('').toUpperCase());
+    }
+    orderId = retryIds.get(url);
+    result.textContent = '正在寫入測試單 ' + orderId + '…';
+    const sample = {
+      orderId, test:true, website:'', method:'pickup', store:'永康旗艦店',
+      customer:{name:'串接測試', phone:'0000000000', address:''},
+      items:[{id:'p1',qty:2}], total:160
+    };
+    const reply = await request(url, sample);
+    if (reply.ok !== true || reply.test !== true || reply.orderId !== orderId || reply.total !== sample.total) throw new Error();
+    result.textContent = '試算表已確認寫入測試單 ' + orderId + '，金額 NT$ 160。';
+    result.classList.add('ok');
+    active = {url,orderId};
+    el('next').hidden = false;
+  } catch (_) {
+    result.textContent = orderId
+      ? '未收到正確的寫入確認。請先到「訂單」查詢 ' + orderId + '。如需重試，請留在本頁再按測試，系統會沿用相同編號。'
+      : '尚未送單。請確認網路、部署權限及網址。用無痕視窗開啟 /exec，確認能看到包含 jianrizi-orders 的文字，且不需要登入。';
+  } finally {
+    el('test').disabled = endpoint.readOnly = false;
+  }
+};
+el('handoff').onclick = async()=>{
+  if (!active) return;
+  const message = '請將煎日子官網接到我已測試的 Apps Script 網址 ' + active.url +
+    ' 並發布至 main。測試單編號為 ' + active.orderId + '。';
+  try {
+    await navigator.clipboard.writeText(message);
+    el('action-status').textContent = '已複製。貼回 Codex 對話即可，不需分享試算表。';
+  } catch (_) {
+    el('action-status').textContent = message;
+  }
+};
+el('download').onclick = async()=>{
+  if (!active) return;
+  const verified = active;
+  const notice = el('action-status');
+  el('download').disabled = true;
+  try {
+    const page = await fetch('../index.html',{cache:'no-store'});
+    if (!page.ok) throw new Error();
+    const content = await page.text();
+    const marker = /^const ORDER_ENDPOINT = '[^'\n]*';$/gm;
+    if (active !== verified || (content.match(marker)||[]).length !== 1) throw new Error();
+    const connected = content.replace(marker, "const ORDER_ENDPOINT = '" + verified.url + "';");
+    const link = document.createElement('a');
+    link.download = 'index.html';
+    link.href = URL.createObjectURL(new Blob([connected], {type:'text/html;charset=utf-8'}));
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(()=>URL.revokeObjectURL(link.href), 30000);
+    notice.textContent = '這份首頁檔會送出真實訂單。下載不會更新公開官網，請將串接資訊貼回 Codex 完成發布。';
+  } catch (_) {
+    notice.textContent = '無法取得首頁，請複製串接資訊貼回 Codex。';
+  } finally {
+    el('download').disabled = false;
+  }
+};
+</script>
+</body>
+</html>

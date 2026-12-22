@@ -5,6 +5,7 @@ const HEADERS = [
 ];
 const STORES = ['永康旗艦店', '信義店', '民生店'];
 const METHODS = { dine: '內用', pickup: '外帶', ship: '宅配' };
+const ORDER_STATES = ['待確認', '已確認', '準備中', '已出餐', '已寄出', '已完成', '已取消', '測試'];
 // 以伺服器價目表計算新臺幣金額。調價時請同步更新網頁。
 const MENU = {
   p1: ['招牌鮮肉鍋貼', 80], p2: ['韭菜鮮肉鍋貼', 85], p3: ['韓式泡菜鍋貼', 95],
@@ -25,8 +26,18 @@ function setupOrders() {
   if (!book) throw new Error('請從訂單試算表的「擴充功能」開啟 Apps Script。');
   const sheet = book.getSheetByName('訂單') || book.insertSheet('訂單');
   if (!sheet.getLastRow()) {
-    sheet.getRange(1, 1, 1, HEADERS.length).setValues([HEADERS]).setFontWeight('bold');
+    sheet.getRange(1, 1, 1, HEADERS.length).setValues([HEADERS]).setFontWeight('bold')
+      .setBackground('#46291c').setFontColor('#fffaf2');
     sheet.setFrozenRows(1);
+    sheet.setColumnWidth(1, 170);
+    sheet.setColumnWidth(2, 205);
+    sheet.setColumnWidth(6, 135);
+    sheet.setColumnWidths(7, 2, 260);
+    sheet.setColumnWidth(12, 115);
+    sheet.getRange('G2:H').setWrap(true);
+    const states = SpreadsheetApp.newDataValidation()
+      .requireValueInList(ORDER_STATES, true).setAllowInvalid(false).build();
+    sheet.getRange('L2:L').setDataValidation(states);
   } else if (!hasHeaders_(sheet)) {
     throw new Error('「訂單」分頁已有不同欄位，請先保留原資料並將該分頁改名。');
   }
@@ -40,9 +51,26 @@ function json_(value) {
     .setMimeType(ContentService.MimeType.JSON);
 }
 
-// 健康檢查只顯示是否已設定，不公開試算表或任何訂單內容。
+function orderSheet_() {
+  const settings = PropertiesService.getScriptProperties().getProperties();
+  if (!settings.ORDER_BOOK || !settings.ORDER_SHEET) throw new Error('請先執行 setupOrders');
+  const sheet = SpreadsheetApp.openById(settings.ORDER_BOOK).getSheetByName('訂單');
+  if (!sheet || String(sheet.getSheetId()) !== settings.ORDER_SHEET || !hasHeaders_(sheet)) {
+    throw new Error('訂單分頁設定異常');
+  }
+  return sheet;
+}
+
+// 檢查實際分頁和表頭，但不公開試算表位置、權限或訂單內容。
 function doGet() {
-  return json_({ ok: Boolean(PropertiesService.getScriptProperties().getProperty('ORDER_BOOK')) });
+  const status = { service: 'jianrizi-orders', version: 1, ok: false };
+  try {
+    orderSheet_();
+    status.ok = true;
+  } catch (_) {
+    // 授權過期、分頁被移除或欄名不符時，停止收單。
+  }
+  return json_(status);
 }
 
 function isText_(value, limit) {
@@ -93,30 +121,25 @@ function validateOrder_(data) {
   ];
 }
 
-function recordOrder_(fields) {
-  const settings = PropertiesService.getScriptProperties().getProperties();
-  const sheet = SpreadsheetApp.openById(settings.ORDER_BOOK).getSheetByName('訂單');
-  if (!sheet || String(sheet.getSheetId()) !== settings.ORDER_SHEET || !hasHeaders_(sheet)) {
-    throw new Error('訂單分頁設定異常');
-  }
+function recordOrder_(fields, test) {
+  const sheet = orderSheet_();
   const last = sheet.getLastRow();
   const match = last > 1 && sheet.getRange(2, 2, last - 1, 1).createTextFinder(fields[0])
     .matchEntireCell(true).matchCase(true).useRegularExpression(false).findNext();
-  if (match) {
-    // 網路重試不新增第二筆。只核對訂單欄位，略過下單時間與門市更新的狀態。
-    const saved = sheet.getRange(match.getRow(), 2, 1, fields.length).getValues()[0];
-    if (!fields.every((value, i) => value === saved[i])) {
-      return { ok: false, message: '訂單資料不一致，請先聯絡門市確認。' };
-    }
-  } else {
-    const row = last + 1;
+  const row = match ? match.getRow() : last + 1;
+  if (!match) {
     if (row > sheet.getMaxRows()) sheet.insertRowAfter(last);
     // 預先指定文字格式，避免電話中的 0 或國碼消失。
     sheet.getRange(row, 2, 1, 7).setNumberFormat('@');
-    sheet.getRange(row, 1, 1, HEADERS.length).setValues([[new Date(), ...fields, '待確認']]);
+    sheet.getRange(row, 1, 1, HEADERS.length).setValues([[new Date(), ...fields, test ? '測試' : '待確認']]);
     SpreadsheetApp.flush();
   }
-  return { ok: true, orderId: fields[0], total: fields[fields.length - 1] };
+  // 寫入後讀回核對。重試不新增第二列，也不覆蓋店員更新的處理狀態。
+  const saved = sheet.getRange(row, 2, 1, fields.length).getValues()[0];
+  if (!fields.every((value, i) => value === saved[i])) {
+    return { ok: false, message: '訂單資料不一致，請先聯絡門市確認。' };
+  }
+  return { ok: true, orderId: fields[0], total: fields[fields.length - 1], test: !!test };
 }
 
 function doPost(e) {
@@ -124,9 +147,15 @@ function doPost(e) {
   const post = e && e.postData;
   if (!post || typeof post.contents !== 'string' || post.contents.length > 8192 ||
       e.contentLength > 8192 || !/^text\/plain(?:;|$)/i.test(post.type || '')) return json_(invalid);
-  let fields;
+  let fields, test;
   try {
-    fields = validateOrder_(JSON.parse(post.contents));
+    const data = JSON.parse(post.contents);
+    fields = validateOrder_(data);
+    test = data.test === true;
+    if (data.test !== undefined && typeof data.test !== 'boolean') return json_(invalid);
+    // 測試工具使用固定的虛構聯絡人，不能把一般顧客的資料列為測試單。
+    const sample = fields && fields[3] === '串接測試' && fields[4] === '0000000000';
+    if (fields && test !== sample) return json_(invalid);
   } catch (_) {
     return json_(invalid);
   }
@@ -135,7 +164,7 @@ function doPost(e) {
     const lock = LockService.getScriptLock();
     if (!lock.tryLock(5000)) return json_({ ok: false, message: '系統忙碌，請稍後重試。' });
     try {
-      return json_(recordOrder_(fields));
+      return json_(recordOrder_(fields, test));
     } finally {
       lock.releaseLock();
     }
