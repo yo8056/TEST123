@@ -1,0 +1,18 @@
+{
+  "id": "./",
+  "name": "煎日子｜台北手作鍋貼專賣店",
+  "short_name": "煎日子",
+  "lang": "zh-Hant-TW",
+  "description": "探索煎日子的手作鍋貼、水餃、冷凍禮盒與台北門市。",
+  "scope": "./",
+  "start_url": "./",
+  "display": "standalone",
+  "theme_color": "#fffcf6",
+  "background_color": "#fffcf6",
+  "icons": [
+    { "src": "./icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "./icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "./icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    { "src": "./icons/apple-touch-icon.png", "sizes": "180x180", "type": "image/png", "purpose": "any" }
+  ]
+}
