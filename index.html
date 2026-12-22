@@ -1,0 +1,479 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI3 南港美食 3D 午餐選擇器</title>
+<style>
+  /* 1. Reset 與全螢幕畫布 */
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; overflow: hidden; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang TC", "Microsoft JhengHei", "Noto Sans TC", "Segoe UI", sans-serif;
+    color: #f4f6fb;
+    background: radial-gradient(1200px 800px at 70% 40%, #2b3a6b 0%, #131a33 55%, #0a0e1f 100%);
+  }
+  #canvas-container { position: absolute; inset: 0; }
+  #canvas-container canvas { display: block; }
+
+  /* 2. 控制面板（玻璃擬態） */
+  .glass {
+    background: rgba(255, 255, 255, .09);
+    border: 1px solid rgba(255, 255, 255, .2);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    box-shadow: 0 10px 40px rgba(0, 0, 0, .35);
+  }
+  header {
+    position: absolute; top: 0; left: 0; right: 0; z-index: 3;
+    padding: 14px 22px; font-size: 20px; font-weight: 700; letter-spacing: .04em;
+    border-width: 0 0 1px 0;
+  }
+  header small { font-size: 12px; font-weight: 400; opacity: .7; margin-left: 10px; }
+  #ui-container {
+    position: absolute; z-index: 2; top: 74px; left: 18px; width: 300px;
+    max-height: calc(100% - 92px); overflow-y: auto;
+    padding: 20px; border-radius: 18px;
+  }
+  fieldset { border: 0; margin-bottom: 18px; }
+  legend { font-size: 13px; font-weight: 700; opacity: .75; margin-bottom: 8px; letter-spacing: .08em; }
+  label.opt {
+    display: flex; align-items: center; gap: 8px;
+    padding: 7px 10px; margin-bottom: 4px; border-radius: 10px;
+    cursor: pointer; font-size: 15px; transition: background .15s;
+  }
+  label.opt:hover { background: rgba(255, 255, 255, .1); }
+  label.opt small { opacity: .6; font-size: 12px; }
+  input[type=radio], input[type=checkbox] { width: 17px; height: 17px; accent-color: #ffb547; cursor: pointer; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 6px; }
+  #count { font-size: 14px; margin-bottom: 12px; }
+  #count b { font-size: 22px; color: #ffcf7a; }
+  #hint { font-size: 13px; color: #ff9c9c; min-height: 18px; margin-bottom: 8px; }
+  button, a.btn {
+    font: inherit; border: 0; border-radius: 12px; cursor: pointer;
+    padding: 12px 16px; font-weight: 700; font-size: 16px;
+    text-decoration: none; text-align: center; display: block; width: 100%;
+    transition: transform .12s, filter .12s, opacity .12s;
+  }
+  button:hover:not(:disabled), a.btn:hover { transform: translateY(-1px); filter: brightness(1.08); }
+  button:disabled { opacity: .4; cursor: not-allowed; }
+  .primary { background: linear-gradient(135deg, #ffb547, #ff7a59); color: #2a1500; }
+  .ghost { background: rgba(255, 255, 255, .14); color: #fff; }
+  #no-webgl {
+    position: absolute; z-index: 1; right: 6%; top: 45%; max-width: 420px;
+    padding: 18px; border-radius: 14px; font-size: 15px; line-height: 1.6;
+  }
+
+  /* 3. 結果彈窗 */
+  .hidden { display: none !important; }
+  #result-modal {
+    position: absolute; inset: 0; z-index: 5;
+    display: flex; align-items: center; justify-content: center;
+    background: rgba(5, 8, 20, .55); padding: 18px;
+  }
+  #result-card {
+    width: min(420px, 100%); padding: 28px; border-radius: 22px; text-align: center;
+    animation: pop .35s cubic-bezier(.2, 1.4, .4, 1);
+  }
+  @keyframes pop { from { transform: scale(.7); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+  #result-card .eyebrow { font-size: 13px; opacity: .7; letter-spacing: .1em; }
+  #result-name { font-size: 28px; margin: 8px 0 10px; line-height: 1.3; }
+  #result-distance { font-size: 15px; opacity: .9; margin-bottom: 12px; }
+  #result-tags { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin-bottom: 20px; }
+  .tag { font-size: 13px; padding: 4px 10px; border-radius: 999px; background: rgba(255, 255, 255, .16); }
+  #result-card .actions { display: grid; gap: 8px; }
+
+  @media (max-width: 760px) {
+    header { font-size: 16px; padding: 10px 14px; }
+    header small { display: none; }
+    #ui-container {
+      top: auto; bottom: 0; left: 0; width: 100%; max-height: 46%;
+      border-radius: 18px 18px 0 0; padding: 14px 16px;
+    }
+    fieldset { margin-bottom: 10px; }
+    .dist { display: grid; grid-template-columns: repeat(3, 1fr); }
+    .dist small { display: none; }
+  }
+</style>
+<!-- Three.js CDN（傳統 script 版，直接雙擊開檔不受 CORS 限制） -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+</head>
+<body>
+  <!-- 3D 畫布容器 -->
+  <div id="canvas-container"></div>
+
+  <header class="glass">🍜 AI3 南港午餐 3D 決策器<small>南港軟體園區方圓 2 公里</small></header>
+
+  <!-- 篩選 UI 層 -->
+  <aside id="ui-container" class="glass">
+    <fieldset>
+      <legend>距離選擇</legend>
+      <div class="dist">
+        <label class="opt"><input type="radio" name="dist" value="500"> 500m <small>園區內</small></label>
+        <label class="opt"><input type="radio" name="dist" value="1000"> 1km <small>展覽館／車站方向</small></label>
+        <label class="opt"><input type="radio" name="dist" value="2000" checked> 2km <small>昆陽／汐止交界</small></label>
+      </div>
+    </fieldset>
+    <fieldset>
+      <legend>環境條件</legend>
+      <label class="opt"><input type="checkbox" id="ac" checked> 必須有冷氣</label>
+    </fieldset>
+    <fieldset>
+      <legend>種類</legend>
+      <div class="grid2" id="cats"></div>
+    </fieldset>
+    <div id="count">符合條件：<b id="count-num">0</b> 間</div>
+    <div id="hint"></div>
+    <button id="spin-btn" class="primary">🎯 開始決策！</button>
+  </aside>
+
+  <div id="no-webgl" class="glass hidden"></div>
+
+  <!-- 結果彈窗層 -->
+  <div id="result-modal" class="hidden" role="dialog" aria-modal="true" aria-labelledby="result-name">
+    <div id="result-card" class="glass">
+      <div class="eyebrow">今天中午就吃</div>
+      <h2 id="result-name"></h2>
+      <div id="result-distance"></div>
+      <div id="result-tags"></div>
+      <div class="actions">
+        <a id="map-btn" class="btn primary" target="_blank" rel="noopener">🧭 開啟 Google 地圖導航</a>
+        <button id="again-btn" class="ghost">🔁 不滿意，再抽一次</button>
+        <button id="refilter-btn" class="ghost">⚙️ 重新篩選</button>
+      </div>
+    </div>
+  </div>
+
+<script>
+// ============================================================
+// 1. 餐廳資料庫（AI3／南港軟體園區方圓 2km）
+//    distanceMeters、hasAC 為估算值，請依實際情況修改這個陣列即可。
+// ============================================================
+const CATEGORIES = ['麵', '飯', '鍋貼/水餃', '漢堡/美式', '湯包/小吃', '健康餐/沙拉'];
+const RESTAURANTS = [
+  { id: 'rest_001', name: '樂法 Le Phu',                 distanceMeters: 300,  hasAC: true,  categories: ['漢堡/美式', '健康餐/沙拉'], priceRange: '$' },
+  { id: 'rest_002', name: '朱記餡餅粥店 (南港環球店)',   distanceMeters: 1200, hasAC: true,  categories: ['麵', '飯', '鍋貼/水餃', '湯包/小吃'], priceRange: '$$' },
+  { id: 'rest_003', name: '摩斯漢堡 (南港軟體園區)',     distanceMeters: 200,  hasAC: true,  categories: ['漢堡/美式'], priceRange: '$' },
+  { id: 'rest_004', name: '麥當勞 (南港園區)',           distanceMeters: 250,  hasAC: true,  categories: ['漢堡/美式'], priceRange: '$' },
+  { id: 'rest_005', name: 'Subway (南港軟體園區)',       distanceMeters: 300,  hasAC: true,  categories: ['健康餐/沙拉', '漢堡/美式'], priceRange: '$' },
+  { id: 'rest_006', name: '八方雲集 (南港園區)',         distanceMeters: 350,  hasAC: true,  categories: ['鍋貼/水餃', '麵'], priceRange: '$' },
+  { id: 'rest_007', name: '三商巧福 (南港)',             distanceMeters: 500,  hasAC: true,  categories: ['麵', '飯'], priceRange: '$' },
+  { id: 'rest_008', name: '四海遊龍 (南港)',             distanceMeters: 600,  hasAC: false, categories: ['鍋貼/水餃', '麵'], priceRange: '$' },
+  { id: 'rest_009', name: '池上飯包 (南港)',             distanceMeters: 900,  hasAC: false, categories: ['飯'], priceRange: '$' },
+  { id: 'rest_010', name: '一風堂 (環球南港車站)',       distanceMeters: 1200, hasAC: true,  categories: ['麵'], priceRange: '$$' },
+  { id: 'rest_011', name: '勝博殿 (環球南港車站)',       distanceMeters: 1200, hasAC: true,  categories: ['飯'], priceRange: '$$' },
+  { id: 'rest_012', name: '丸亀製麵 (CITYLINK 南港)',    distanceMeters: 1300, hasAC: true,  categories: ['麵'], priceRange: '$' },
+  { id: 'rest_013', name: '大戶屋 (CITYLINK 南港)',      distanceMeters: 1300, hasAC: true,  categories: ['飯'], priceRange: '$$' },
+  { id: 'rest_014', name: '春水堂 (CITYLINK 南港)',      distanceMeters: 1300, hasAC: true,  categories: ['麵', '湯包/小吃'], priceRange: '$$' },
+  { id: 'rest_015', name: '鬍鬚張 (南港)',               distanceMeters: 1400, hasAC: true,  categories: ['飯'], priceRange: '$' },
+  { id: 'rest_016', name: '南港老張炭烤燒餅',            distanceMeters: 1500, hasAC: false, categories: ['湯包/小吃'], priceRange: '$' },
+  { id: 'rest_017', name: '北大荒水餃 (南港)',           distanceMeters: 1600, hasAC: true,  categories: ['鍋貼/水餃', '麵'], priceRange: '$' }
+].map(r => Object.assign({
+  googleMapUrl: 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(r.name + ' 台北市南港區')
+}, r));
+
+// ============================================================
+// DOM
+// ============================================================
+const $ = id => document.getElementById(id);
+const catsBox = $('cats');
+CATEGORIES.forEach(c => {
+  const l = document.createElement('label');
+  l.className = 'opt';
+  l.innerHTML = '<input type="checkbox" name="cat" value="' + c + '" checked> ' + c;
+  catsBox.appendChild(l);
+});
+
+let current = [];        // 目前符合條件的餐廳
+let spinning = false;
+let modalOpen = false;
+
+// ============================================================
+// 4. 篩選條件過濾邏輯
+// ============================================================
+function getFiltered() {
+  const maxDist = +document.querySelector('input[name=dist]:checked').value;
+  const needAC = $('ac').checked;
+  const cats = [...document.querySelectorAll('input[name=cat]:checked')].map(i => i.value);
+  return RESTAURANTS.filter(r =>
+    r.distanceMeters <= maxDist &&
+    (!needAC || r.hasAC) &&
+    r.categories.some(c => cats.includes(c))
+  );
+}
+
+function refreshFilter() {
+  current = getFiltered();
+  $('count-num').textContent = current.length;
+  const none = current.length === 0;
+  $('spin-btn').disabled = none || spinning || !engine;
+  $('hint').textContent = none ? '沒有符合的餐廳，請放寬距離、冷氣或種類條件。' : '';
+  if (engine) engine.drawWheel(current);
+}
+
+// ============================================================
+// 2. Three.js 場景、相機、渲染器、燈光
+// ============================================================
+const PALETTE = ['#ff7a59', '#ffb547', '#4fc3a1', '#4f9dff', '#b07bff', '#ff6fa8', '#7ad05a', '#35c6d8'];
+let engine = null;
+
+function initEngine() {
+  const container = $('canvas-container');
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 100);
+  camera.position.set(0, 0, 10);
+
+  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  container.appendChild(renderer.domElement);
+
+  scene.add(new THREE.AmbientLight(0xffffff, 0.75));
+  const dir = new THREE.DirectionalLight(0xffffff, 0.85);
+  dir.position.set(3, 5, 8);
+  scene.add(dir);
+
+  // --- 3. 輪盤：tilt（傾斜／定位）> wheel（自轉） ---
+  const tilt = new THREE.Group();
+  const wheel = new THREE.Group();
+  tilt.add(wheel);
+  scene.add(tilt);
+
+  const R = 3;
+  const texCanvas = document.createElement('canvas');
+  texCanvas.width = texCanvas.height = 1024;
+  const texture = new THREE.CanvasTexture(texCanvas);
+  texture.anisotropy = renderer.capabilities.getMaxAnisotropy();
+
+  const face = new THREE.Mesh(
+    new THREE.CircleGeometry(R, 96),
+    new THREE.MeshStandardMaterial({ map: texture, roughness: 0.55, metalness: 0.05 })
+  );
+  face.position.z = 0.26;
+  wheel.add(face);
+
+  const rim = new THREE.Mesh(
+    new THREE.CylinderGeometry(R + 0.16, R + 0.16, 0.5, 96),
+    new THREE.MeshStandardMaterial({ color: 0xd9a441, roughness: 0.35, metalness: 0.6 })
+  );
+  rim.rotation.x = Math.PI / 2;
+  wheel.add(rim);
+
+  const hub = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.42, 0.5, 0.3, 48),
+    new THREE.MeshStandardMaterial({ color: 0xfff2d0, roughness: 0.3, metalness: 0.5 })
+  );
+  hub.rotation.x = Math.PI / 2;
+  hub.position.z = 0.4;
+  wheel.add(hub);
+
+  // 指針（固定在正上方，不跟著轉）
+  const pointer = new THREE.Mesh(
+    new THREE.ConeGeometry(0.3, 0.75, 4),
+    new THREE.MeshStandardMaterial({ color: 0xff4d4d, roughness: 0.4, metalness: 0.3 })
+  );
+  pointer.position.set(0, R + 0.38, 0.45);
+  pointer.rotation.z = Math.PI;
+  tilt.add(pointer);
+
+  // 使用 Canvas 動態繪製文字貼圖
+  function drawWheel(list) {
+    const ctx = texCanvas.getContext('2d');
+    const S = texCanvas.width, c = S / 2, rad = c - 6;
+    ctx.clearRect(0, 0, S, S);
+    const n = list.length;
+    if (n === 0) {
+      ctx.fillStyle = '#5a6078';
+      ctx.beginPath(); ctx.arc(c, c, rad, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.font = 'bold 56px sans-serif';
+      ctx.fillText('沒有符合的餐廳', c, c - 110);
+    } else {
+      const seg = Math.PI * 2 / n;
+      const fontPx = Math.max(24, Math.min(48, Math.floor(seg * rad * 0.42)));
+      for (let i = 0; i < n; i++) {
+        ctx.fillStyle = PALETTE[(n % PALETTE.length === 1 && i === n - 1) ? 3 : i % PALETTE.length];
+        ctx.beginPath(); ctx.moveTo(c, c); ctx.arc(c, c, rad, i * seg, (i + 1) * seg); ctx.closePath(); ctx.fill();
+        ctx.strokeStyle = 'rgba(255,255,255,.75)'; ctx.lineWidth = 4; ctx.stroke();
+        // 文字沿半徑方向
+        ctx.save();
+        ctx.translate(c, c); ctx.rotate((i + 0.5) * seg);
+        ctx.fillStyle = '#1b1300'; ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+        ctx.font = 'bold ' + fontPx + 'px "PingFang TC","Microsoft JhengHei",sans-serif';
+        // 輪盤上只放店名，分店資訊留在結果卡
+        const shortName = list[i].name.replace(/\s*\(.*?\)\s*/g, '');
+        let name = shortName;
+        const maxW = rad - 110;
+        while (ctx.measureText(name).width > maxW && name.length > 2) name = name.slice(0, -1);
+        if (name !== shortName) name = name.slice(0, -1) + '…';
+        ctx.fillText(name, rad - 24, 0);
+        ctx.restore();
+      }
+    }
+    texture.needsUpdate = true;
+  }
+
+  // --- 粒子彩帶 ---
+  let confetti = null;
+  function fireConfetti() {
+    if (confetti) { scene.remove(confetti.points); confetti.points.geometry.dispose(); confetti.points.material.dispose(); }
+    const N = 500;
+    const pos = new Float32Array(N * 3), col = new Float32Array(N * 3), vel = new Float32Array(N * 3);
+    const origin = new THREE.Vector3();
+    pointer.getWorldPosition(origin);
+    const color = new THREE.Color();
+    for (let i = 0; i < N; i++) {
+      pos[i * 3] = origin.x; pos[i * 3 + 1] = origin.y - 0.5; pos[i * 3 + 2] = origin.z + 0.5;
+      const a = Math.random() * Math.PI * 2, sp = 2 + Math.random() * 5;
+      vel[i * 3] = Math.cos(a) * sp;
+      vel[i * 3 + 1] = Math.abs(Math.sin(a)) * sp + 1.5;
+      vel[i * 3 + 2] = (Math.random() - 0.3) * 4;
+      color.set(PALETTE[i % PALETTE.length]);
+      col[i * 3] = color.r; col[i * 3 + 1] = color.g; col[i * 3 + 2] = color.b;
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    const m = new THREE.PointsMaterial({ size: 0.14, vertexColors: true, transparent: true, depthWrite: false });
+    confetti = { points: new THREE.Points(g, m), vel, life: 0 };
+    scene.add(confetti.points);
+  }
+  function updateConfetti(dt) {
+    if (!confetti) return;
+    confetti.life += dt;
+    const p = confetti.points.geometry.attributes.position, v = confetti.vel;
+    for (let i = 0; i < p.count; i++) {
+      v[i * 3 + 1] -= 6.5 * dt;
+      p.array[i * 3] += v[i * 3] * dt;
+      p.array[i * 3 + 1] += v[i * 3 + 1] * dt;
+      p.array[i * 3 + 2] += v[i * 3 + 2] * dt;
+    }
+    p.needsUpdate = true;
+    confetti.points.material.opacity = Math.max(0, 1 - confetti.life / 2.8);
+    if (confetti.life > 2.8) {
+      scene.remove(confetti.points); confetti.points.geometry.dispose(); confetti.points.material.dispose(); confetti = null;
+    }
+  }
+
+  // --- 版面：寬螢幕輪盤靠右，窄螢幕輪盤靠上 ---
+  function layout() {
+    const w = container.clientWidth, h = container.clientHeight;
+    renderer.setSize(w, h);
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+    const visH = 2 * Math.tan(THREE.MathUtils.degToRad(22.5)) * camera.position.z;
+    const visW = visH * camera.aspect;
+    if (w > 760) {
+      const sidebarFrac = 336 / w;                       // 側欄佔的寬度比例
+      tilt.position.set(visW * sidebarFrac / 2, -0.35, 0);
+      const s = Math.min(1, (visW * (1 - sidebarFrac)) / 7.6, visH / 8.4);
+      tilt.scale.setScalar(s);
+    } else {
+      tilt.position.set(0, visH * 0.2, 0);
+      tilt.scale.setScalar(Math.min(visW / 7.2, visH * 0.5 / 7.6));
+    }
+  }
+  window.addEventListener('resize', layout);
+  layout();
+
+  // 滑鼠視差：讓輪盤跟著微微傾斜
+  const tiltTarget = { x: -0.32, y: 0 };
+  window.addEventListener('pointermove', e => {
+    tiltTarget.y = (e.clientX / window.innerWidth - 0.5) * 0.35;
+    tiltTarget.x = -0.32 + (e.clientY / window.innerHeight - 0.5) * 0.25;
+  });
+  tilt.rotation.x = -0.32;
+
+  // --- 5. 轉動動畫與 Ease-Out ---
+  const SPIN_MS = 3000;
+  let spin = null;
+  function spinTo(index, n, onDone) {
+    const seg = Math.PI * 2 / n;
+    // 第 index 格中心在貼圖上是順時針 (index+0.5)*seg（從右方起算），
+    // 輪盤逆時針轉 R 後要落在正上方：R ≡ π/2 + (index+0.5)*seg
+    const base = Math.PI / 2 + (index + 0.5) * seg;
+    const from = wheel.rotation.z;
+    const TAU = Math.PI * 2;
+    let to = base + Math.ceil((from + 5 * TAU - base) / TAU) * TAU;
+    spin = { from, to, t0: performance.now(), onDone };
+  }
+
+  let last = performance.now();
+  function animate(now) {
+    requestAnimationFrame(animate);
+    const dt = Math.min(0.05, (now - last) / 1000);
+    last = now;
+    if (spin) {
+      const p = Math.min(1, (now - spin.t0) / SPIN_MS);
+      const e = 1 - Math.pow(1 - p, 3);                  // easeOutCubic
+      wheel.rotation.z = spin.from + (spin.to - spin.from) * e;
+      if (p === 1) { const done = spin.onDone; spin = null; done(); }
+    } else if (!modalOpen) {
+      wheel.rotation.z += 0.12 * dt;                     // 待機時微弱旋轉
+    }
+    tilt.rotation.x += (tiltTarget.x - tilt.rotation.x) * 0.06;
+    tilt.rotation.y += (tiltTarget.y - tilt.rotation.y) * 0.06;
+    updateConfetti(dt);
+    renderer.render(scene, camera);
+  }
+  requestAnimationFrame(animate);
+
+  return { drawWheel, spinTo, fireConfetti };
+}
+
+// ============================================================
+// 6. UI 事件與結果呈現
+// ============================================================
+function setControlsDisabled(d) {
+  document.querySelectorAll('#ui-container input').forEach(i => i.disabled = d);
+  $('spin-btn').disabled = d || current.length === 0;
+}
+
+function startSpin() {
+  if (spinning || !engine || current.length === 0) return;
+  spinning = true;
+  setControlsDisabled(true);
+  const list = current.slice();
+  const index = Math.floor(Math.random() * list.length);
+  engine.spinTo(index, list.length, () => {
+    engine.fireConfetti();
+    modalOpen = true;
+    setTimeout(() => showResult(list[index]), 650);
+  });
+}
+
+function showResult(r) {
+  $('result-name').textContent = r.name;
+  $('result-distance').textContent = r.distanceMeters + ' 公尺，步行約 ' + Math.max(1, Math.ceil(r.distanceMeters / 80)) + ' 分鐘';
+  const tags = [r.hasAC ? '❄️ 有冷氣' : '🌬️ 無冷氣', ...r.categories, r.priceRange];
+  $('result-tags').innerHTML = '';
+  tags.forEach(t => { const s = document.createElement('span'); s.className = 'tag'; s.textContent = t; $('result-tags').appendChild(s); });
+  $('map-btn').href = r.googleMapUrl;
+  $('result-modal').classList.remove('hidden');
+  spinning = false;
+}
+
+function closeModal() {
+  $('result-modal').classList.add('hidden');
+  modalOpen = false;
+  setControlsDisabled(false);
+}
+
+$('spin-btn').addEventListener('click', startSpin);
+$('again-btn').addEventListener('click', () => { closeModal(); startSpin(); });
+$('refilter-btn').addEventListener('click', closeModal);
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && modalOpen && !spinning) closeModal(); });
+$('ui-container').addEventListener('change', refreshFilter);
+
+// 啟動
+try {
+  if (typeof THREE === 'undefined') throw new Error('Three.js 沒有載入（請確認網路連線，CDN 需要連網）。');
+  engine = initEngine();
+} catch (err) {
+  const box = $('no-webgl');
+  box.textContent = '3D 輪盤無法啟動：' + err.message + ' 請改用支援 WebGL 的 Chrome／Edge／Safari／Firefox。';
+  box.classList.remove('hidden');
+}
+refreshFilter();
+</script>
+</body>
+</html>
