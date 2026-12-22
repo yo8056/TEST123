@@ -418,6 +418,8 @@ footer h3 {font-size:18px;letter-spacing:.09em;margin:5px 0 16px}
   .compact .counter {display:none}
 }
 main :is(button,a) {scroll-margin-bottom:80px}
+
+.example-note {display:block;color:var(--muted);font-size:13px;margin-top:5px}
 /* 原生對話框：Esc 關閉、焦點留在視窗內，背景停止捲動 */
 body:has(dialog[open]) { overflow: hidden; }
 dialog.drawer, dialog.sheet {
@@ -762,6 +764,7 @@ dialog.sheet {
         <div class="location-grid">
           <article class="shop-info" aria-live="polite">
             <h3 id="store-name"></h3>
+            <small class="example-note">門市與聯絡資訊為示範資料</small>
             <address>
               <p><svg class="ic" aria-hidden="true" viewBox="0 0 24 24"><use href="#i-MapPin"/></svg> <a id="store-place" target="_blank" rel="noopener noreferrer"></a></p>
               <p><svg class="ic" aria-hidden="true" viewBox="0 0 24 24"><use href="#i-Phone"/></svg> <a id="store-phone"></a></p>
@@ -1332,6 +1335,13 @@ orderForm.oninput=e=>e.target.setCustomValidity('');
 orderForm.onsubmit=async e=>{
   e.preventDefault();
   if(submitting || !subtotal())return;
+  // 離線時只保留購物車，絕不在背景排隊傳送個人資料。
+  if(ORDER_ENDPOINT && navigator.onLine===false){
+    result.textContent='目前離線，本次未送出。購物車已保留，請恢復連線後再試。'+
+      (pending?' 上次送出結果尚待確認，訂單編號 '+pending.orderId:'');
+    result.scrollIntoView({block:'nearest'});
+    return;
+  }
   const method=field('method').value, ship=method==='ship';
   const inputs=['name','phone',...(ship?['address']:[])].map(field);
   if(!inputs.every(checkInput))return;
