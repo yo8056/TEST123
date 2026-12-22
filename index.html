@@ -1010,7 +1010,7 @@ dialog.sheet {
 (()=>{
 'use strict';
 // 正式收單時，只填入自己部署的 Apps Script Web App 公開 /exec 網址。
-const ORDER_ENDPOINT = '';
+const ORDER_ENDPOINT = 'https://script.google.com/macros/s/AKfycbyNG5fawqpjwh1FY3CPqVbgXhfpETvG6UeW6t1Yjp_3huD5CPpOjdyccH2DZqrsPktE/exec';
 const $ = id => document.getElementById(id);
 const all = selector => [...document.querySelectorAll(selector)];
 const icon = name => '<svg class="ic" aria-hidden="true" viewBox="0 0 24 24"><use href="#i-'+name+'"/></svg>';
@@ -1316,7 +1316,7 @@ async function submitOrder(data){
     if(!res.ok)throw new Error();
     const response=await res.json();
     if(response.ok===false && typeof response.message==='string')return response.message||'請檢查資料後再試。';
-    if(response.ok!==true || response.orderId!==data.orderId || response.total!==data.total)throw new Error();
+    if(response.ok!==true || response.test===true || response.orderId!==data.orderId || response.total!==data.total)throw new Error();
     return '';
   }catch(_){
     return '尚未確認寫入。請先向門市查詢，或保持資料不變再試一次。';
@@ -1394,7 +1394,7 @@ function welcome(){
 if(posterImage.complete)welcome();
 else posterImage.addEventListener('load',welcome,{once:true});
 
-// 安裝至主畫面需要 HTTPS 或 localhost，直接開啟 HTML 也可瀏覽與模擬點餐。
+// 安裝至主畫面需要 HTTPS 或 localhost。送單模式由 ORDER_ENDPOINT 決定。
 let installEvent;
 if('serviceWorker' in navigator && ['https:','http:'].includes(location.protocol)){
   navigator.serviceWorker.register('./sw.js').catch(()=>{$('install-tips').textContent='無法啟用離線功能，請確認使用 HTTPS 並重新整理。'});

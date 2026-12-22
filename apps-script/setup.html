@@ -81,18 +81,25 @@
     </ol>
     <p class="note">公開收單網址後，任何人都能送單。這段程式不提供讀取歷史訂單的功能。若帳號沒有「所有人」選項，請詢問 Google Workspace 管理員。</p>
   </section>
-  <section>
+  <section id="verify">
     <h2><span>3</span> 試寫一筆訂單</h2>
     <p>使用虛構姓名「串接測試」與全零電話，送出兩份招牌鮮肉鍋貼，合計 NT$ 160。只會在你的試算表留下標為「測試」的一列，不會收款。</p>
     <form id="check-form" novalidate>
       <label for="endpoint">你的網頁應用程式網址</label>
       <input id="endpoint" type="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://script.google.com/macros/s/…/exec" required>
+      <p id="endpoint-source" class="note" role="status"></p>
       <div class="actions"><button id="test">檢查連線並送出測試單</button></div>
     </form>
     <p id="result" role="status" aria-live="polite"></p>
     <div id="next" hidden>
-      <strong>最後一步，讓官網開始收單</strong>
-      <p>請先到「訂單」分頁核對上方編號，再按「複製串接資訊」貼回 Codex 對話。測試成功不會自動改動公開官網。</p>
+      <div id="configured" hidden>
+        <strong>官網已使用這個收單網址</strong>
+        <p>請到試算表的「訂單」分頁核對編號與金額。處理狀態應為「測試」，無須出餐或重複部署。</p>
+      </div>
+      <div id="unconfigured">
+        <strong>最後一步，讓官網開始收單</strong>
+        <p>請先到「訂單」分頁核對上方編號，再按「複製串接資訊」貼回 Codex 對話。測試成功不會自動改動公開官網。</p>
+      </div>
       <div class="actions">
         <button id="handoff">複製串接資訊</button>
         <button class="minor" id="download">下載已串接的首頁 HTML</button>
@@ -112,6 +119,31 @@ const servicePattern = /^https:\/\/script\.google\.com\/macros\/s\/[a-zA-Z0-9_-]
 const source = el('source');
 let active = null;
 const retryIds = new Map();
+const marker = /^const ORDER_ENDPOINT = '([^'\n]*)';$/gm;
+let siteUrl = '';
+
+// 只從本站的首頁讀設定。開啟測試頁不會向 Google 傳送資料。
+async function readHome(){
+  const page = await fetch('../index.html', {cache:'no-store'});
+  if (!page.ok) throw new Error();
+  const content = await page.text();
+  const matches = [...content.matchAll(marker)];
+  if (matches.length !== 1) throw new Error();
+  return {content, url:matches[0][1]};
+}
+function showSource(){
+  el('endpoint-source').textContent = siteUrl && siteUrl === endpoint.value.trim()
+    ? '已帶入官網使用的收單網址。按下方按鈕才會送出測試單。' : '';
+}
+readHome().then(({url})=>{
+  if (servicePattern.test(url)) {
+    siteUrl = url;
+    if (!endpoint.value && !endpoint.readOnly) endpoint.value = url;
+    showSource();
+  }
+}).catch(()=>{
+  if (!endpoint.value) el('endpoint-source').textContent = '無法讀取官網設定，請手動貼上部署網址。';
+});
 
 async function loadScript(){
   if (!source.value.trim()) {
@@ -147,7 +179,7 @@ function clearVerified(){
   result.textContent = '';
   result.classList.remove('ok');
 }
-endpoint.oninput = clearVerified;
+endpoint.oninput = ()=>{clearVerified();showSource()};
 async function request(url, data){
   const controller = new AbortController();
   const timeout = setTimeout(()=>controller.abort(), 25000);
@@ -205,6 +237,8 @@ el('check-form').onsubmit = async event=>{
     result.textContent = '試算表已確認寫入測試單 ' + orderId + '，金額 NT$ 160。';
     result.classList.add('ok');
     active = {url,orderId};
+    el('configured').hidden = url !== siteUrl;
+    el('unconfigured').hidden = el('handoff').hidden = url === siteUrl;
     el('next').hidden = false;
   } catch (_) {
     result.textContent = orderId
@@ -231,11 +265,8 @@ el('download').onclick = async()=>{
   const notice = el('action-status');
   el('download').disabled = true;
   try {
-    const page = await fetch('../index.html',{cache:'no-store'});
-    if (!page.ok) throw new Error();
-    const content = await page.text();
-    const marker = /^const ORDER_ENDPOINT = '[^'\n]*';$/gm;
-    if (active !== verified || (content.match(marker)||[]).length !== 1) throw new Error();
+    const {content, url} = await readHome();
+    if (active !== verified) throw new Error();
     const connected = content.replace(marker, "const ORDER_ENDPOINT = '" + verified.url + "';");
     const link = document.createElement('a');
     link.download = 'index.html';
@@ -244,7 +275,9 @@ el('download').onclick = async()=>{
     link.click();
     link.remove();
     setTimeout(()=>URL.revokeObjectURL(link.href), 30000);
-    notice.textContent = '這份首頁檔會送出真實訂單。下載不會更新公開官網，請將串接資訊貼回 Codex 完成發布。';
+    notice.textContent = url === verified.url
+      ? '已下載目前官網的首頁，這份檔案會送出真實訂單。'
+      : '這份首頁檔會送出真實訂單。下載不會更新公開官網，請將串接資訊貼回 Codex 完成發布。';
   } catch (_) {
     notice.textContent = '無法取得首頁，請複製串接資訊貼回 Codex。';
   } finally {
